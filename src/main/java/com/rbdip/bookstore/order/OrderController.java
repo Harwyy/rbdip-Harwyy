@@ -32,12 +32,17 @@ public class OrderController {
 
     @GetMapping("/orders")
     public List<Map<String, Object>> listOrders() {
-        List<Order> orders = orderRepository.findAll();
+        List<Order> orders = orderRepository.findAllWithCustomer();
+        if (orders.isEmpty()) {
+            return List.of();
+        }
+        List<Long> orderIds = orders.stream().map(Order::getId).toList();
+        Map<Long, List<OrderItem>> itemsByOrderId = orderItemRepository.findAllForOrdersWithProduct(orderIds)
+                .stream()
+                .collect(java.util.stream.Collectors.groupingBy(OrderItem::getOrderId));
         return orders.stream()
                 .map(order -> {
-                    // N+1: отдельный запрос на позиции для каждого заказа вместо
-                    // одного JOIN FETCH / batch-запроса. Цель для ЛР4.
-                    List<OrderItem> items = orderItemRepository.findByOrderId(order.getId());
+                    List<OrderItem> items = itemsByOrderId.getOrDefault(order.getId(), List.of());
                     return Map.<String, Object>of(
                             "id", order.getId(),
                             "customerFullName", order.getCustomerFullName(),
